@@ -1,0 +1,521 @@
+{
+  "info": {
+    "_postman_id": "75ba8595-cd11-4135-b90b-148128b5fe69",
+    "name": "FPA Approval API",
+    "description": "Uji backend FPA. Jalankan folder 'Login' nomor 1-6 berurutan, lalu request di folder 'FPA'. Token dan kode OTP tersimpan otomatis di environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Login",
+      "item": [
+        {
+          "name": "1. Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{api_url}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('backend hidup', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Auth config (mode OTP)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{api_url}}/auth/config"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.environment.set('otp_mode', pm.response.json().otpMode);",
+                  "console.log('OTP_MODE =', pm.response.json().otpMode);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Login (backend)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_url}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Login lewat backend. Backend meneruskan ke Supabase, cek akun approver, lalu (OTP_MODE=display) membuat kode OTP. access_token, refresh_token dan otp_code tersimpan otomatis."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.test('login berhasil', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(j.access_token, JSON.stringify(j)).to.be.a('string');",
+                  "});",
+                  "if (j.access_token) {",
+                  "  pm.environment.set('access_token', j.access_token);",
+                  "  pm.environment.set('refresh_token', j.refresh_token);",
+                  "}",
+                  "if (j.otp && j.otp.code) {",
+                  "  pm.environment.set('otp_code', j.otp.code);",
+                  "  console.log('Kode OTP:', j.otp.code);",
+                  "}",
+                  "if (j.otp && j.otp.destination) console.log('Kode OTP dikirim lewat WhatsApp ke', j.otp.destination, '- isi variabel otp_code dengan kode dari WhatsApp');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Me sebelum OTP (harus 401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{api_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 otp_required / mfa_required', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().error.code).to.be.oneOf(['otp_required', 'mfa_required']);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Verifikasi OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_url}}/auth/otp/verify",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{otp_code}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "OTP_MODE=display: otp_code terisi otomatis dari respons login. OTP_MODE=whatsapp: isi variabel otp_code dengan kode dari pesan WhatsApp (atau dari log backend jika WHATSAPP_PROVIDER=console)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OTP benar', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Me setelah OTP",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{api_url}}/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + data user', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.name).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Minta kode OTP baru (opsional)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{api_url}}/auth/otp/request",
+            "description": "Hanya jika kode dari login sudah kedaluwarsa (5 menit) atau salah 3 kali. Bisa dipanggil setelah 60 detik."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.test('kode OTP didapat', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(j.otp.code, JSON.stringify(j)).to.match(/^\\d{6}$/);",
+                  "});",
+                  "if (j.otp && j.otp.code) {",
+                  "  pm.environment.set('otp_code', j.otp.code);",
+                  "  console.log('Kode OTP:', j.otp.code);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Perpanjang token (refresh)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_url}}/auth/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"{{refresh_token}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Token baru dari sesi yang sama: OTP tidak perlu diulang."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "if (j.access_token) { pm.environment.set('access_token', j.access_token); pm.environment.set('refresh_token', j.refresh_token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{api_url}}/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login langsung ke Supabase (alternatif)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "apikey",
+                "value": "{{supabase_key}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{supabase_url}}/auth/v1/token?grant_type=password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Alternatif tanpa backend. Setelah ini panggil 'Minta kode OTP baru' lalu '5. Verifikasi OTP'."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.test('login Supabase berhasil', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(j.access_token, JSON.stringify(j)).to.be.a('string');",
+                  "});",
+                  "if (j.access_token) {",
+                  "  pm.environment.set('access_token', j.access_token);",
+                  "  pm.environment.set('refresh_token', j.refresh_token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FPA",
+      "item": [
+        {
+          "name": "Daftar FPA",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{api_url}}/fpa?status=&q=&limit=30&offset=0",
+            "description": "status: pending | approved | rejected (kosongkan untuk semua). q: cari kode FPA, nopol, nama/nomor part."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "console.log('Jumlah per status:', JSON.stringify(j.counts));",
+                  "if (j.items && j.items.length) {",
+                  "  pm.environment.set('fpa_id', j.items[0].id);",
+                  "  console.log('fpa_id =', j.items[0].id, j.items[0].code);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detail FPA",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{api_url}}/fpa/{{fpa_id}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tandai dibuka (Sedang review)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": "{{api_url}}/fpa/{{fpa_id}}/open"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Setujui FPA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_url}}/fpa/{{fpa_id}}/approve",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Disetujui lewat Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (409 jika sudah diproses)', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tolak FPA",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{api_url}}/fpa/{{fpa_id}}/reject",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"notes\": \"Harga di atas PO, mohon ajukan ulang\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (409 jika sudah diproses)', () => pm.expect(pm.response.code).to.be.oneOf([200, 409]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Back-office",
+      "item": [
+        {
+          "name": "Ajukan FPA ke approver (submit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Internal-Key",
+                "value": "{{internal_api_key}}"
+              }
+            ],
+            "url": "{{api_url}}/fpa/{{fpa_id}}/submit",
+            "description": "Untuk sistem back-office: status FPA menjadi Pending dan daftar approver diisi. fpa_id = maintenances.id"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

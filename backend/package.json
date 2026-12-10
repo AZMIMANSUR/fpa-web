@@ -1,0 +1,40 @@
+{
+  "name": "fpa-approval-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API persetujuan FPA spare part (login via Supabase Auth, data transaksi di PostgreSQL)",
+  "type": "module",
+  "main": "dist/src/server.js",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/src/server.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "migrate": "tsx scripts/migrate.ts",
+    "check-token": "tsx scripts/check-token.ts",
+    "test-whatsapp": "tsx scripts/test-whatsapp.ts",
+    "migrate:prod": "node dist/scripts/migrate.js",
+    "check-token:prod": "node dist/scripts/check-token.js",
+    "test-whatsapp:prod": "node dist/scripts/test-whatsapp.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "jose": "^6.2.18",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

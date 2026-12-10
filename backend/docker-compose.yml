@@ -1,0 +1,67 @@
+# Jalankan dari folder backend/:
+#   docker compose build
+#   docker compose --profile migrate run --rm fpa-migrate   # sekali / setiap ada migrasi baru
+#   docker compose up -d
+# Versi web (fpa-web) memakai SUPABASE_PUBLISHABLE_KEY dan SITE_ADDRESS dari .env ini juga.
+services:
+  fpa-api:
+    build: .
+    image: fpa-approval-api:latest
+    container_name: fpa-api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "3000"
+    ports:
+      - "${API_PORT:-3000}:3000"
+    extra_hosts:
+      # supaya container bisa menjangkau Postgres/Supabase yang jalan di host (Linux)
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  fpa-migrate:
+    image: fpa-approval-api:latest
+    profiles: ["migrate"]
+    env_file: .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["node", "dist/scripts/migrate.js"]
+    restart: "no"
+
+  fpa-web:
+    build:
+      context: ../mobile
+      dockerfile: Dockerfile.web
+      args:
+        EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+    image: fpa-approval-web:latest
+    container_name: fpa-web
+    restart: unless-stopped
+    depends_on:
+      - fpa-api
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      API_UPSTREAM: fpa-api:3000
+      SUPABASE_UPSTREAM: ${SUPABASE_UPSTREAM:-host.docker.internal:54321}
+    ports:
+      - "${WEB_HTTP_PORT:-80}:80"
+      - "${WEB_HTTPS_PORT:-443}:443"
+      - "${WEB_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - caddy_data:/data      # sertifikat HTTPS (jangan dihapus)
+      - caddy_config:/config
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  caddy_data:
+  caddy_config:
