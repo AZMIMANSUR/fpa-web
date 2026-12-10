@@ -1,0 +1,46 @@
+# Satu alamat untuk semuanya:
+#   /            -> versi web aplikasi FPA (file statis di /srv)
+#   /api/*       -> API backend (prefix /api dibuang: /api/fpa -> /fpa)
+#   /auth/v1/*   -> Supabase Auth (login, refresh token, logout)
+#
+# SITE_ADDRESS (di backend/.env):
+#   :80                   HTTP biasa, untuk uji coba di jaringan kantor (default)
+#   https://192.168.1.20  HTTPS dengan sertifikat lokal Caddy (pasang root CA di HP)
+#   fpa.perusahaan.co.id  HTTPS otomatis Let's Encrypt (domain publik, port 80/443 terbuka)
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	handle_path /api/* {
+		reverse_proxy {$API_UPSTREAM:fpa-api:3000}
+	}
+
+	handle /auth/v1/* {
+		reverse_proxy {$SUPABASE_UPSTREAM:host.docker.internal:54321} {
+			# perlu untuk Supabase cloud (https://xxxx.supabase.co); aman juga untuk lokal
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle {
+		root * /srv
+		@static path /_expo/* /assets/*
+		header @static Cache-Control "public, max-age=31536000, immutable"
+		@page not path /_expo/* /assets/*
+		header @page Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

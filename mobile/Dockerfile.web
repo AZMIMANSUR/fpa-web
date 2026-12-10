@@ -1,0 +1,26 @@
+# Versi web aplikasi FPA, disajikan oleh Caddy bersama proxy ke API dan Supabase Auth.
+# Dibangun dari docker-compose.yml di folder backend/ (service fpa-web).
+
+# ---------- tahap build ----------
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --legacy-peer-deps
+COPY . .
+# Publishable key Supabase (boleh publik). Alamat API/Supabase sengaja dikosongkan:
+# versi web memakai alamat halamannya sendiri (/api dan /auth/v1 diteruskan Caddy).
+ARG EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+ARG EXPO_PUBLIC_API_URL=""
+ARG EXPO_PUBLIC_SUPABASE_URL=""
+ENV EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY \
+    EXPO_PUBLIC_API_URL=$EXPO_PUBLIC_API_URL \
+    EXPO_PUBLIC_SUPABASE_URL=$EXPO_PUBLIC_SUPABASE_URL \
+    EXPO_OFFLINE=1 \
+    CI=1
+RUN test -n "$EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" || (echo "SUPABASE_PUBLISHABLE_KEY kosong di backend/.env" && exit 1)
+RUN npx expo export --platform web
+
+# ---------- tahap runtime ----------
+FROM caddy:2-alpine
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv
